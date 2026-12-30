@@ -3,10 +3,11 @@
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Share2, Trash2 } from "lucide-react";
+import { ArrowLeft, History, Share2, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/client-api";
 import type { DocumentRow, User } from "@/lib/types";
 import { Editor } from "@/components/Editor";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { ShareModal } from "@/components/ShareModal";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
 
@@ -24,6 +25,7 @@ export default function DocumentPage({ params }: PageProps<"/doc/[id]">) {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -141,6 +143,15 @@ export default function DocumentPage({ params }: PageProps<"/doc/[id]">) {
 
               <div className="flex items-center gap-2">
                 {indicator}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Version history"
+                  title="Version history"
+                  onClick={() => setShowHistory(true)}
+                >
+                  <History aria-hidden className="size-3.5" />
+                </Button>
                 {access === "owner" && (
                   <>
                     <Button size="sm" onClick={() => setSharing(true)}>
@@ -189,6 +200,18 @@ export default function DocumentPage({ params }: PageProps<"/doc/[id]">) {
           </main>
         )}
       />
+
+      {showHistory && (
+        <HistoryPanel
+          documentId={id}
+          canRestore={access === "owner" || access === "edit"}
+          onClose={() => setShowHistory(false)}
+          // Tiptap holds the document in its own state, so the simplest honest
+          // way to show restored content is to reload rather than try to swap
+          // the editor's contents underneath it.
+          onRestored={() => window.location.reload()}
+        />
+      )}
 
       {sharing && (
         <ShareModal

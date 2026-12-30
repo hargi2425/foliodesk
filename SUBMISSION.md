@@ -15,11 +15,11 @@
 | `AI_WORKFLOW.md` — how AI was used and verified | repo root | ✅ |
 | `SUBMISSION.md` — this file | repo root | ✅ |
 | `WALKTHROUGH_SCRIPT.md` — the script for the video | repo root | ✅ |
-| Live deployment URL | — | ⬜ **fill in before submitting** |
+| Live deployment URL | <https://foliodesk-eight.vercel.app> | ✅ |
 | Walkthrough video URL | — | ⬜ **fill in before submitting** |
 
-> Nothing above is a placeholder pretending to be real. The two blank rows are
-> blank because they are not done yet; fill them in and delete this note.
+> Nothing above is a placeholder pretending to be real. The one blank row is
+> blank because it is not done yet; fill it in and delete this note.
 
 ---
 
@@ -69,6 +69,17 @@ see their permission; only the owner can manage sharing or delete. Enforced
 server-side on every operation. A user with no grant gets `404`, so the API
 never confirms another user's document exists.
 
+**Version history** *(optional stretch item)* — snapshots on creation, on a
+change of editor, and at most once every two minutes during a typing burst.
+History panel lists who saved what and when; any version can be previewed and
+restored. Restoring saves the current state first, so it is undoable. Verified
+live: view-only users get `403` on restore.
+
+**Role-based sharing permissions** *(optional stretch item)* — view and edit are
+distinct and separately enforced. Verified live: a `view` holder reads with
+`200` and is refused writes with `403`; upgrading to `edit` updates the existing
+grant rather than duplicating it.
+
 **Persistence** — PostgreSQL, Tiptap JSON stored as `jsonb`. The app lives in
 its own `foliodesk` schema so it can share a database safely.
 
@@ -76,7 +87,7 @@ its own `foliodesk` schema so it can share a database safely.
 
 ## Verified tests
 
-`npm test` — **12 passing.** Integration tests against the real schema, with
+`npm test` — **17 passing.** Integration tests against the real schema, with
 self-cleaning fixtures.
 
 Covered: owner access · denial for an unrelated user · granted view/edit
@@ -84,7 +95,10 @@ permissions · duplicate shares collapsing into one grant · database rejecting 
 owner as their own collaborator · revocation taking effect · owned / shared /
 hidden split in the document list · paragraph and line-break handling on import ·
 Markdown headings and lists · the same with a trailing newline (regression) ·
-HTML stored as literal text · title derived from filename.
+HTML stored as literal text · title derived from filename · word counting ·
+typing bursts collapsing into one snapshot · a second editor always getting
+their own snapshot · version ids not leaking across documents · history
+cascading away with its document.
 
 Also clean: `npm run lint`, `npm run build`, `tsc --noEmit`.
 
@@ -100,7 +114,7 @@ Deliberate scope cuts for a four-hour build, each explained in
 - **No real-time collaboration** — concurrent editing is last-write-wins. No
   live cursors, no CRDT. Sequential shared editing works correctly. This is the
   one place the app can lose work, and it is documented rather than hidden.
-- **No version history, comments or suggestion mode.**
+- **No comments or suggestion mode.**
 - **No `.docx` import** — reliable DOCX parsing would have cost the sharing
   model.
 - **Markdown import is a subset** — no tables, links, images or code blocks.
@@ -122,9 +136,9 @@ Deliberate scope cuts for a four-hour build, each explained in
 
 ## Before submitting — checklist
 
-- [ ] Deploy to Vercel and set `DATABASE_URL`; run `npm run db:setup` once
-- [ ] Open the deployed URL and run all five sharing steps on it
-- [ ] Paste the live URL into this file and into `README.md`
+- [x] Deploy to Vercel and set `DATABASE_URL`
+- [x] Verify the deployed build: pages, auth matrix, uploads and validation all checked against the live URL
+- [x] Paste the live URL into this file and into `README.md`
 - [ ] Clean the demo workspace — no scratch documents on camera
 - [ ] Record the 3–5 minute walkthrough (`WALKTHROUGH_SCRIPT.md`)
 - [ ] Upload the video, set it to unlisted or public, and test the link signed out

@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/session";
 import { createDocument } from "@/lib/documents";
+import { createVersion } from "@/lib/versions";
 import { textToEditorContent, titleFromFilename } from "@/lib/import-text";
 import { ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES } from "@/lib/validation";
 import { fail, handleError, ok } from "@/lib/http";
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
 
     const content = textToEditorContent(raw, extension === ".md");
     const document = await createDocument(user.id, titleFromFilename(name), content);
+    await createVersion(document.id, document.title, document.content, user.id);
 
     return ok({ document }, 201);
   } catch (error) {

@@ -112,12 +112,15 @@ reading the code.
 
 Nothing below is a claim about code I only read.
 
-**Automated — `npm test`, 12 passing.** Integration tests against the real
+**Automated — `npm test`, 17 passing.** Integration tests against the real
 schema, creating and removing their own fixtures. They cover owner access,
 denial for an unrelated user, granted view/edit permissions, duplicate shares
 collapsing into one grant, the database rejecting an owner as their own
 collaborator, revocation, the owned/shared/hidden split in the document list,
-and the import rules including HTML-stored-as-text.
+the import rules including HTML-stored-as-text, and the version-history rules —
+word counting, a typing burst collapsing into one snapshot, a change of editor
+always earning its own, version ids not leaking across documents, and history
+cascading away with its document.
 
 **Automated — lint and build.** `npm run lint` clean, `npm run build` succeeds,
 `tsc --noEmit` clean.

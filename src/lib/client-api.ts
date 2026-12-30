@@ -1,4 +1,12 @@
-import type { Collaborator, DocumentRow, DocumentSummary, EditorContent, User } from "./types";
+import type {
+  Collaborator,
+  DocumentRow,
+  DocumentSummary,
+  EditorContent,
+  User,
+  VersionDetail,
+  VersionSummary,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -66,6 +74,16 @@ export const api = {
       body: form,
     });
   },
+
+  versions: (id: string) =>
+    request<{ versions: VersionSummary[] }>(`/api/documents/${id}/versions`),
+  version: (id: string, versionId: string) =>
+    request<{ version: VersionDetail }>(`/api/documents/${id}/versions/${versionId}`),
+  restoreVersion: (id: string, versionId: string) =>
+    request<{ document: DocumentRow; versions: VersionSummary[] }>(
+      `/api/documents/${id}/versions/${versionId}/restore`,
+      { method: "POST" },
+    ),
 
   collaborators: (id: string) =>
     request<{ collaborators: Collaborator[]; access: string }>(

@@ -7,7 +7,10 @@ Built as a four-hour take-home. The goal was not to clone Google Docs, but to
 ship a narrow slice of it that actually works end to end — a real editor, real
 persistence, and a sharing model that is enforced on the server.
 
-**Live demo:** _not yet deployed — see "Deploying" below._
+**Live demo:** <https://foliodesk-eight.vercel.app>
+
+No signup needed — pick a demo account in the sidebar. See
+[Demo accounts](#demo-accounts) for a one-minute tour of the sharing flow.
 
 ---
 
@@ -37,6 +40,14 @@ persistence, and a sharing model that is enforced on the server.
   permission
 - A user with no grant cannot read or write the document — the API returns
   `404`, so it never confirms that someone else's document exists
+
+**Version history** *(the optional stretch item)*
+- A snapshot is taken when a document is created, when a different person edits
+  it, and at most once every two minutes while one person is typing
+- Side panel lists every version with who saved it, when, and its word count
+- Click any version to preview it read-only
+- Restore it — and restoring first saves the current state, so it is undoable
+- Viewers can read history; only owners and editors can restore
 
 **Persistence**
 - PostgreSQL. Documents survive refresh, reopening and switching users
@@ -162,7 +173,7 @@ file containing `<script>` is stored and displayed as those literal characters.
 npm test
 ```
 
-12 tests, all passing. They run against the real schema, creating their own
+17 tests, all passing. They run against the real schema, creating their own
 isolated users and documents and removing them afterwards, because the behaviour
 worth testing here is the SQL-backed access control itself rather than a mock of
 it.
@@ -170,8 +181,11 @@ it.
 They cover: owner access, denial for an unrelated user, granted permissions,
 duplicate shares collapsing into one grant, the database refusing to record an
 owner as their own collaborator, revocation taking effect, the owned/shared/
-hidden split in the document list, and the text import rules including the
-HTML-as-text guarantee.
+hidden split in the document list, the text import rules including the
+HTML-as-text guarantee, and the version-history rules — word counting, a typing
+burst collapsing into one snapshot, a second editor always getting their own,
+a version id not leaking across documents, and history being removed with its
+document.
 
 ---
 
@@ -198,7 +212,7 @@ These are deliberate scope cuts for a four-hour build, not oversights.
   same time is last-write-wins: whoever saves last overwrites the other. There
   are no live cursors and no operational transform or CRDT merge. Sequential
   shared editing — the flow in the demo steps — works correctly.
-- **No version history**, comments, or suggestion mode.
+- **No comments or suggestion mode.**
 - **No `.docx` import.** Reliable DOCX parsing is a day of work on its own and
   would have cost the sharing model.
 - **Markdown import is a subset** — no tables, links, images, code blocks or

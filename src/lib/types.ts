@@ -17,6 +17,7 @@ export type DocumentRow = {
   title: string;
   content: EditorContent;
   owner_id: string;
+  last_edited_by: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -40,3 +41,15 @@ export const EMPTY_DOC: EditorContent = {
   type: "doc",
   content: [{ type: "paragraph" }],
 };
+
+export type VersionSummary = {
+  id: string;
+  title: string;
+  word_count: number;
+  saved_by: string | null;
+  saved_by_name: string | null;
+  saved_by_accent: string | null;
+  created_at: string;
+};
+
+export type VersionDetail = VersionSummary & { content: EditorContent };

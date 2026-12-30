@@ -22,6 +22,12 @@ create table if not exists foliodesk.documents (
   updated_at timestamptz not null default now()
 );
 
+-- Added after the first cut: version history needs to know who wrote the
+-- state it is about to replace, so a handover between editors can preserve
+-- the outgoing person's work under their name.
+alter table foliodesk.documents
+  add column if not exists last_edited_by uuid references foliodesk.users(id) on delete set null;
+
 create table if not exists foliodesk.document_shares (
   id          uuid primary key default gen_random_uuid(),
   document_id uuid not null references foliodesk.documents(id) on delete cascade,
@@ -56,3 +62,25 @@ drop trigger if exists document_shares_reject_owner on foliodesk.document_shares
 create trigger document_shares_reject_owner
   before insert or update on foliodesk.document_shares
   for each row execute function foliodesk.reject_owner_share();
+
+-- ---------------------------------------------------------------------------
+-- Version history
+--
+-- A snapshot of a document's title and content at a point in time. We do NOT
+-- snapshot every autosave: a burst of typing would produce dozens of
+-- near-identical rows. Instead a snapshot is taken when the previous one is
+-- older than the checkpoint interval, or when a different person is editing —
+-- so the history reads as "who changed what, and roughly when".
+-- ---------------------------------------------------------------------------
+create table if not exists foliodesk.document_versions (
+  id          uuid primary key default gen_random_uuid(),
+  document_id uuid not null references foliodesk.documents(id) on delete cascade,
+  title       text not null,
+  content     jsonb not null,
+  word_count  integer not null default 0,
+  saved_by    uuid references foliodesk.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists document_versions_doc_idx
+  on foliodesk.document_versions(document_id, created_at desc);

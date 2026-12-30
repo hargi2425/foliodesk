@@ -68,11 +68,25 @@ document_shares
   permission  text  check in ('view','edit')
   created_at  timestamptz
   unique (document_id, user_id)
+
+document_versions
+  id          uuid  pk
+  document_id uuid  → documents(id)  on delete cascade
+  title       text
+  content     jsonb
+  word_count  integer
+  saved_by    uuid  → users(id)  on delete set null
+  created_at  timestamptz
 ```
 
 Indexes on `documents(owner_id)`, `documents(updated_at desc)`,
-`document_shares(user_id)` and `document_shares(document_id)` — the four columns
-the workspace query and the access check actually filter and sort on.
+`document_shares(user_id)`, `document_shares(document_id)` and
+`document_versions(document_id, created_at desc)` — the columns the workspace
+query, the access check and the history list actually filter and sort on.
+
+`document_versions.saved_by` is `on delete set null` rather than `cascade`: if a
+user is removed, the history of what happened to a document should survive them.
+The entry simply stops naming an author.
 
 **Two invariants are enforced by the database, not by application code:**
 
@@ -171,6 +185,49 @@ retry button, rather than failing silently.
 
 ---
 
+## Version history
+
+The optional stretch item, chosen because the decision to store Tiptap's JSON
+tree rather than HTML is what makes it cheap — a version is just another row
+holding the same shape.
+
+**The snapshot is taken before the write, not after.** This was the one thing
+testing changed. The first version snapshotted the *incoming* edit, which looks
+equivalent and is not: when Alex writes a draft and Priya then replaces it,
+Alex's draft is the state worth keeping, and snapshotting Priya's text instead
+loses exactly the work a history is supposed to protect. `snapshotBeforeUpdate()`
+now captures the state about to be overwritten and credits it to whoever last
+wrote it. Restoring follows the same rule.
+
+**What gets snapshotted, and when.** Autosave fires about once a second while
+someone types. Snapshotting every save would bury the useful history in noise
+and grow the table without bound, so a checkpoint rule applies:
+
+- when a document is created or imported — so history is complete from birth
+- whenever a **different person** saves — "who changed this" is the question
+  history is usually asked, so a change of author always earns its own entry
+- otherwise at most **once every two minutes**, which collapses a burst of
+  typing into a single entry
+
+The `PATCH` response returns `snapshotted: true | false` rather than leaving the
+client to guess.
+
+**Restoring is itself undoable.** Before overwriting, the restore route saves
+the *current* state as a new version. Without that, restoring an old version
+would silently destroy the newest one — which is exactly the failure a history
+feature is supposed to prevent.
+
+**Access.** Anyone who can read the document can read its history and preview a
+version. Restoring is a write, so it requires `owner` or `edit`; a view-only
+user gets `403`. A version id is always scoped to its document in the query, so
+a valid id from one document cannot be read through another document's URL.
+
+**What this is not.** It is a checkpoint log, not a diff engine. There is no
+per-change attribution inside a version and no visual diff between two of them.
+Both are tractable on top of the stored tree; neither was worth the time here.
+
+---
+
 ## API design
 
 Plain REST over JSON. Honest status codes, because the client branches on them:
@@ -186,6 +243,9 @@ Plain REST over JSON. Honest status codes, because the client branches on them:
 | `415` | Unsupported file type |
 | `422` | Empty file |
 | `500` | Unhandled — logged server-side, generic message to the client |
+
+Version history adds `GET /api/documents/[id]/versions`,
+`GET …/versions/[versionId]` and `POST …/versions/[versionId]/restore`.
 
 Errors never leak database internals. `handleError()` in `src/lib/http.ts`
 turns a `ZodError` into a field-level `400` and anything else into a logged
@@ -247,6 +307,7 @@ What that bought, and what it cost:
 | Tiptap instead of hand-rolled editing | A correct editor in ~30 minutes | A dependency |
 | Raw SQL instead of an ORM | No migration tooling to explain | Compile-time query typing |
 | `.txt`/`.md` only | Both formats work properly | `.docx` |
+| History as checkpoints, not every save | A readable history, bounded storage | Keystroke-level granularity |
 | Client-rendered pages | One data path, one place to authorize | An extra round trip on load |
 | Last-write-wins | Shipped sharing at all | Concurrent editing |
 
@@ -255,8 +316,8 @@ What that bought, and what it cost:
 ## Deliberately out of scope
 
 Real-time collaborative cursors, WebSocket or CRDT sync, comments, suggestion
-mode, version history, `.docx` import, an AI writing assistant, production
-authentication, billing, and admin tooling.
+mode, visual diffs between versions, `.docx` import, an AI writing assistant,
+production authentication, billing, and admin tooling.
 
 A smaller product that is correct and explainable is worth more here than a
 larger one that half-works.

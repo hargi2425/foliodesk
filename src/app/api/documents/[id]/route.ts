@@ -6,6 +6,7 @@ import {
   getDocument,
   updateDocument,
 } from "@/lib/documents";
+import { snapshotBeforeUpdate } from "@/lib/versions";
 import { updateDocumentSchema, uuid } from "@/lib/validation";
 import { fail, handleError, ok } from "@/lib/http";
 
@@ -43,10 +44,18 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!canEdit(access)) return fail("You only have view access to this document", 403);
 
     const patch = updateDocumentSchema.parse(await request.json());
-    const document = await updateDocument(id, patch);
+
+    // Checkpoint what is about to be replaced, before replacing it.
+    let snapshotted = false;
+    if (patch.content) {
+      const current = await getDocument(id);
+      if (current) snapshotted = await snapshotBeforeUpdate(current, user.id);
+    }
+
+    const document = await updateDocument(id, patch, user.id);
     if (!document) return fail("Document not found", 404);
 
-    return ok({ document, access });
+    return ok({ document, access, snapshotted });
   } catch (error) {
     return handleError(error);
   }

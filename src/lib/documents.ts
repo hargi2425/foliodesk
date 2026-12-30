@@ -32,7 +32,8 @@ export function canEdit(access: Access): boolean {
 
 export async function listDocumentsForUser(userId: string): Promise<DocumentSummary[]> {
   return query<DocumentSummary>(
-    `select d.id, d.title, d.content, d.owner_id, d.created_at, d.updated_at,
+    `select d.id, d.title, d.content, d.owner_id, d.last_edited_by,
+            d.created_at, d.updated_at,
             u.name  as owner_name,
             u.email as owner_email,
             case when d.owner_id = $1 then 'owner' else s.permission end as access
@@ -48,7 +49,7 @@ export async function listDocumentsForUser(userId: string): Promise<DocumentSumm
 
 export async function getDocument(documentId: string): Promise<DocumentRow | null> {
   return queryOne<DocumentRow>(
-    `select id, title, content, owner_id, created_at, updated_at
+    `select id, title, content, owner_id, last_edited_by, created_at, updated_at
        from documents where id = $1`,
     [documentId],
   );
@@ -62,7 +63,7 @@ export async function createDocument(
   const row = await queryOne<DocumentRow>(
     `insert into documents (owner_id, title, content)
      values ($1, coalesce($2, 'Untitled document'), coalesce($3::jsonb, $4::jsonb))
-     returning id, title, content, owner_id, created_at, updated_at`,
+     returning id, title, content, owner_id, last_edited_by, created_at, updated_at`,
     [ownerId, title ?? null, content ? JSON.stringify(content) : null, JSON.stringify(EMPTY_DOC)],
   );
   if (!row) throw new Error("Failed to create document");
@@ -72,14 +73,21 @@ export async function createDocument(
 export async function updateDocument(
   documentId: string,
   patch: { title?: string; content?: EditorContent },
+  editorId?: string,
 ): Promise<DocumentRow | null> {
   return queryOne<DocumentRow>(
     `update documents
-        set title   = coalesce($2, title),
-            content = coalesce($3::jsonb, content)
+        set title          = coalesce($2, title),
+            content        = coalesce($3::jsonb, content),
+            last_edited_by = coalesce($4, last_edited_by)
       where id = $1
-      returning id, title, content, owner_id, created_at, updated_at`,
-    [documentId, patch.title ?? null, patch.content ? JSON.stringify(patch.content) : null],
+      returning id, title, content, owner_id, last_edited_by, created_at, updated_at`,
+    [
+      documentId,
+      patch.title ?? null,
+      patch.content ? JSON.stringify(patch.content) : null,
+      editorId ?? null,
+    ],
   );
 }
 

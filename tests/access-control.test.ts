@@ -8,8 +8,16 @@ import {
   listDocumentsForUser,
   revokeShare,
   shareDocument,
+  updateDocument,
 } from "@/lib/documents";
 import { textToEditorContent, titleFromFilename } from "@/lib/import-text";
+import {
+  countWords,
+  createVersion,
+  getVersion,
+  listVersions,
+  snapshotBeforeUpdate,
+} from "@/lib/versions";
 
 /**
  * Integration tests against the real schema. Each run creates its own isolated
@@ -38,6 +46,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await query(`delete from documents where title like '%fixture'`);
   await query(`delete from users where email like $1`, [`%.${suffix}@example.test`]);
   await pool.end();
 });
@@ -132,5 +141,92 @@ describe("text import", () => {
   it("derives a document title from the filename", () => {
     expect(titleFromFilename("meeting-notes.final.txt")).toBe("meeting-notes.final");
     expect(titleFromFilename(".txt")).toBe("Imported document");
+  });
+});
+
+describe("version history", () => {
+  it("counts words in a stored tree without rendering it", () => {
+    const content = {
+      type: "doc" as const,
+      content: [
+        { type: "heading", content: [{ type: "text", text: "Two words" }] },
+        { type: "paragraph", content: [{ type: "text", text: "three more words" }] },
+      ],
+    };
+    expect(countWords(content)).toBe(5);
+    expect(countWords({ type: "doc", content: [{ type: "paragraph" }] })).toBe(0);
+  });
+
+  it("collapses a burst of edits by one person into a single snapshot", async () => {
+    const doc = await createDocument(ids.owner, "Checkpoint fixture");
+
+    const first = await snapshotBeforeUpdate(doc, ids.owner);
+    const second = await snapshotBeforeUpdate(doc, ids.owner);
+    const third = await snapshotBeforeUpdate(doc, ids.owner);
+
+    expect(first).toBe(true);
+    expect([second, third]).toEqual([false, false]);
+    expect(await listVersions(doc.id)).toHaveLength(1);
+  });
+
+  it("preserves the outgoing editor's work, under their name, on a handover", async () => {
+    const doc = await createDocument(ids.owner, "Handover fixture");
+
+    // Alex writes. Within the checkpoint interval, so nothing is recorded yet.
+    const draft = await updateDocument(
+      doc.id,
+      {
+        content: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "alex wrote this draft" }] },
+          ],
+        },
+      },
+      ids.owner,
+    );
+    expect(draft).not.toBeNull();
+
+    // Priya takes over and replaces it.
+    const recorded = await snapshotBeforeUpdate(draft!, ids.collaborator);
+    expect(recorded).toBe(true);
+
+    const versions = await listVersions(doc.id);
+    // The snapshot holds Alex's draft, credited to Alex — not Priya's incoming
+    // edit, and not Priya's name.
+    expect(versions[0].saved_by).toBe(ids.owner);
+    expect(versions[0].word_count).toBe(4);
+
+    const full = await getVersion(doc.id, versions[0].id);
+    expect(JSON.stringify(full?.content)).toContain("alex wrote this draft");
+  });
+
+  it("returns a version's full content, and nothing for another document's version", async () => {
+    const doc = await createDocument(ids.owner, "Preview fixture");
+    const other = await createDocument(ids.owner, "Unrelated fixture");
+
+    await createVersion(
+      doc.id,
+      "Saved title",
+      { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "hello" }] }] },
+      ids.owner,
+    );
+    const [version] = await listVersions(doc.id);
+
+    const found = await getVersion(doc.id, version.id);
+    expect(found?.title).toBe("Saved title");
+    expect(JSON.stringify(found?.content)).toContain("hello");
+
+    // The version id is real, but it does not belong to `other`.
+    expect(await getVersion(other.id, version.id)).toBeNull();
+  });
+
+  it("deleting a document removes its history with it", async () => {
+    const doc = await createDocument(ids.owner, "Cascade fixture");
+    await createVersion(doc.id, "v", { type: "doc", content: [] }, ids.owner);
+    expect(await listVersions(doc.id)).toHaveLength(1);
+
+    await query(`delete from documents where id = $1`, [doc.id]);
+    expect(await listVersions(doc.id)).toHaveLength(0);
   });
 });
